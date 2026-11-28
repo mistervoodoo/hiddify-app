@@ -24,7 +24,7 @@ class GoRouterNotifer extends _$GoRouterNotifer {
       }
     });
     return GoRouter.routingConfig(
-      initialLocation: '/home',
+      initialLocation: '/lite',
       navigatorKey: rootNavKey,
       routingConfig: rConfig,
       refreshListenable: RefreshListenable(ref),

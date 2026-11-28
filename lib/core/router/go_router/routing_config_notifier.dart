@@ -12,6 +12,8 @@ import 'package:hiddify/features/about/widget/about_page.dart';
 import 'package:hiddify/features/app_based_routing/overview/app_list_page.dart';
 import 'package:hiddify/features/home/widget/home_page.dart';
 import 'package:hiddify/features/intro/widget/intro_page.dart';
+import 'package:hiddify/features/lite/notifier/lite_access_notifier.dart';
+import 'package:hiddify/features/lite/widget/lite_home_page.dart';
 import 'package:hiddify/features/log/overview/logs_page.dart';
 import 'package:hiddify/features/profile/details/profile_details_page.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
@@ -44,7 +46,7 @@ final branchesScope = <String, FocusScopeNode>{
 
 // when the routing config is not yet initialized, this config is used
 final loadingConfig = RoutingConfig(
-  routes: <RouteBase>[GoRoute(path: '/home', builder: (context, state) => const Material())],
+  routes: <RouteBase>[GoRoute(path: '/lite', builder: (context, state) => const Material())],
 );
 
 String getNameOfBranch(bool isMobileBreakpoint, bool showProfilesAction, int index) => isMobileBreakpoint
@@ -86,7 +88,14 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
         if (!ref.read(Preferences.introCompleted)) {
           // Intro is not completed
           return url != null ? '/intro?url=$url' : '/intro';
-        } else if (state.matchedLocation == '/intro') {
+        }
+
+        // The Lite screen is where the app opens; the full interface needs the PIN, also through
+        // a deep link, so a link can not skip it. Only the intro and Lite are reachable while
+        // locked, and an import link still adds its profile.
+        final unlocked = ref.read(liteAccessProvider).unlocked;
+        final liteHome = unlocked ? '/home' : '/lite';
+        if (state.matchedLocation == '/intro') {
           // Intro is completed
           // Current page in '/intro'
           if (url != null && Uri.parse(url).host == 'import') {
@@ -95,17 +104,19 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
                   ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(url: url, triggeredByDeepLink: true),
             );
           }
-          return '/home';
+          return liteHome;
         } else if (url != null && Uri.parse(url).host == 'import') {
           // Auto import profile from url
           WidgetsBinding.instance.addPostFrameCallback(
             (_) => ref.read(bottomSheetsNotifierProvider.notifier).showAddProfile(url: url, triggeredByDeepLink: true),
           );
-          return '/home';
+          return liteHome;
         } else if (url != null) {
           final uri = Uri.parse(url);
           final path = uri.path + (uri.hasQuery ? "?${uri.query}" : "");
-          return path;
+          return liteRouteAllowed(path, unlocked: unlocked) ? path : '/lite';
+        } else if (!liteRouteAllowed(state.matchedLocation, unlocked: unlocked)) {
+          return '/lite';
         } else if (state.matchedLocation.contains('chain-options') &&
             (ref.watch(hasAnyProfileProvider).value == false)) {
           // Prevent showing chainOptions while hasAnyProfile == false
@@ -114,6 +125,7 @@ class RoutingConfigNotifier extends _$RoutingConfigNotifier {
         return null;
       },
       routes: <RouteBase>[
+        GoRoute(name: 'lite', path: '/lite', builder: (_, _) => const LiteHomePage()),
         StatefulShellRoute.indexedStack(
           builder: (_, _, navigationShell) => MyAdaptiveLayout(
             navigationShell: navigationShell,
