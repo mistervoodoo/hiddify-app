@@ -7,6 +7,7 @@ import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
+import 'package:hiddify/features/priority_profiles/notifier/priority_profiles_notifier.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/data/profile_repository.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
@@ -157,6 +158,8 @@ class ProfilesNotifier extends _$ProfilesNotifier with AppLogger {
           },
         )
         .run();
+    // A deleted profile can not stay in the multi-profile Priority group.
+    await ref.read(priorityProfilesProvider.notifier).removeProfile(profile.id);
   }
 
   /// The configuration JSON [profile] runs with, to share it.

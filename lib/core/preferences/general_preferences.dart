@@ -47,6 +47,13 @@ abstract class Preferences {
     <String>[],
   );
 
+  /// The saved profiles of the multi-profile Priority group, in failover order: the first is the
+  /// primary. Empty means the active profile alone, as before.
+  static final priorityProfileIds = PreferencesNotifier.create<List<String>, List<String>>(
+    "priority_profile_ids",
+    <String>[],
+  );
+
   static final excludeApps = PreferencesNotifier.create<List<String>, List<String>>(
     "per_app_proxy_exclude_list",
     <String>[],

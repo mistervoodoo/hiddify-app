@@ -9,6 +9,7 @@ import 'package:hiddify/core/http_client/http_client_provider.dart';
 import 'package:hiddify/core/localization/translations.dart';
 import 'package:hiddify/core/model/failures.dart';
 import 'package:hiddify/core/notification/in_app_notification_controller.dart';
+import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
 import 'package:hiddify/features/profile/add/model/free_profiles_model.dart';
@@ -22,6 +23,7 @@ import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/data/priority_order.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
+import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hiddify/utils/riverpod_utils.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -212,6 +214,9 @@ class UpdateProfileNotifier extends _$UpdateProfileNotifier with AppLogger {
 
               await ref.read(activeProfileProvider.future).then((active) async {
                 if (active == null) return;
+                final inPriorityGroup =
+                    ref.read(ConfigOptions.balancerStrategy) == BalancerStrategy.priority &&
+                    ref.read(Preferences.priorityProfileIds).contains(profile.id);
                 if (active.id == profile.id) {
                   // a refresh may remove or add proxies: keep the saved order for the ones still
                   // there and append the new ones, without touching the user's existing choices.
@@ -225,6 +230,9 @@ class UpdateProfileNotifier extends _$UpdateProfileNotifier with AppLogger {
                     }
                   }
                   await ref.read(connectionNotifierProvider.notifier).reconnect(profile);
+                } else if (inPriorityGroup) {
+                  // the group is built from every member's config: refresh what runs with it
+                  await ref.read(connectionNotifierProvider.notifier).reconnect(active);
                 }
               });
               return unit;

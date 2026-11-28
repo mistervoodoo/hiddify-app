@@ -54,7 +54,7 @@ List<ProfileProxy> profileProxies(String config) {
       if (out is! Map) continue;
       final tag = out['tag'] as String? ?? '';
       final type = out['type'] as String? ?? '';
-      if (_notProxies.contains(type) || _builtInTags.contains(tag) || tag.contains('§hide§')) continue;
+      if (!isProfileProxy(tag: tag, type: type)) continue;
       proxies.add((tag: tag, type: type));
     }
   }
@@ -63,6 +63,12 @@ List<ProfileProxy> profileProxies(String config) {
 
 const _notProxies = {'block', 'selector', 'urltest', 'custom', 'dns'};
 const _builtInTags = {'direct', 'bypass', 'block', 'select', 'lowest'};
+
+/// Whether an outbound or endpoint is one of the profile's own proxies, as the core counts it
+/// for keep top (hiddify-core `config.isUserProxy`): not a group, a DNS outbound, or one of the
+/// app's own hidden outbounds.
+bool isProfileProxy({required String tag, required String type}) =>
+    !_notProxies.contains(type) && !_builtInTags.contains(tag) && !tag.contains('§hide§');
 
 /// How many proxies the profile has; 0 when its config can not be read.
 @riverpod
