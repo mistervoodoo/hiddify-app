@@ -32,7 +32,9 @@ enum InstallKind {
 
   /// What [release] runs as here; [appImage] is the AppImage that runs this copy, if one does.
   static InstallKind detect(Release release, {String? appImage, bool? debianPackage}) {
-    if (!release.allowCustomUpdateChecker || kIsWeb) return store;
+    // Whether a release channel exists is not the question here: a sideloaded build with no
+    // releases to update to is still a sideload, not a store install.
+    if (release.fromStore || kIsWeb) return store;
     if (Platform.isAndroid) return androidApk;
     if (Platform.isWindows) return Environment.isPortable ? windowsPortable : windowsSetup;
     if (Platform.isMacOS) return macOS;

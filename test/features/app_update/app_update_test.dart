@@ -164,10 +164,17 @@ void main() {
 
   test('a store release never updates itself', () {
     for (final release in [Release.googlePlay, Release.appStore, Release.microsoftStore]) {
+      expect(release.fromStore, isTrue, reason: '$release');
       expect(release.allowCustomUpdateChecker, isFalse, reason: '$release');
       expect(InstallKind.detect(release), InstallKind.store, reason: '$release');
     }
-    expect(Release.general.allowCustomUpdateChecker, isTrue);
+    expect(Release.general.fromStore, isFalse);
+  });
+
+  test('a general build with no releases of its own offers no update and is no store install', () {
+    expect(Release.hasOwnReleases, isFalse);
+    expect(Release.general.allowCustomUpdateChecker, isFalse);
+    expect(InstallKind.detect(Release.general), isNot(InstallKind.store));
   });
 
   test('an MSIX package runs from WindowsApps', () {

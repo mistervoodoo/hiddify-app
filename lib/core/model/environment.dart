@@ -31,9 +31,18 @@ enum Release {
 
   final String key;
 
+  /// This fork publishes source only and has no releases of its own, so it must not offer the
+  /// upstream app as an update. Set to true once the fork publishes its own releases (and point
+  /// `Constants.githubReleasesApiUrl` at them).
+  static const hasOwnReleases = false;
+
+  /// Whether this build is distributed by an app store, which updates it itself. This is the
+  /// origin of the build, separate from whether a release channel is available for updates.
+  bool get fromStore => this != general;
+
   /// The app finds and installs its own updates only outside a store: a store updates its apps
   /// itself, and does not allow an app to offer another way.
-  bool get allowCustomUpdateChecker => this == general;
+  bool get allowCustomUpdateChecker => !fromStore && hasOwnReleases;
 
   /// The release of this build: what it was built as, else what it runs as. An iOS app is updated
   /// by the store that installed it (or the way it was sideloaded), never by the app; an MSIX
