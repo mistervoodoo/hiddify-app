@@ -12,6 +12,9 @@ import 'package:hiddify/core/router/dialog/widgets/admin_bg_service_dialogs.dart
 import 'package:hiddify/core/utils/exception_handler.dart';
 import 'package:hiddify/features/connection/model/connection_failure.dart';
 import 'package:hiddify/features/connection/model/connection_status.dart';
+import 'package:hiddify/features/priority_profiles/data/priority_group_builder.dart';
+import 'package:hiddify/features/priority_profiles/data/priority_group_repository.dart';
+import 'package:hiddify/features/priority_profiles/notifier/priority_profiles_notifier.dart';
 import 'package:hiddify/features/profile/data/profile_data_providers.dart';
 import 'package:hiddify/features/profile/data/profile_path_resolver.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
@@ -118,27 +121,42 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
   );
 
   TaskEither<ConnectionFailure, Unit> _connectOnce(ProfileEntity activeProfile, bool disableMemoryLimit) =>
-      applyConfigOption(activeProfile).flatMap(
-        (_) =>
-            TaskEither.tryCatch(() async {
-              await _prepareAdminBgService(activeProfile);
-              return unit;
-            }, (err, st) => err is ConnectionFailure ? err : ConnectionFailure.unexpected(err, st)).flatMap(
-              (_) => singbox.start(
-                profilePathResolver.file(activeProfile.id).path,
-                activeProfile.name,
-                disableMemoryLimit,
+      _resolvePriorityGroup().flatMap(
+        (priority) => applyConfigOption(activeProfile, priority).flatMap(
+          (_) =>
+              TaskEither.tryCatch(() async {
+                await _prepareAdminBgService(activeProfile, priority);
+                return unit;
+              }, (err, st) => err is ConnectionFailure ? err : ConnectionFailure.unexpected(err, st)).flatMap(
+                (_) => singbox.start(
+                  priority?.configPath ?? profilePathResolver.file(activeProfile.id).path,
+                  priority?.name ?? activeProfile.name,
+                  disableMemoryLimit,
+                ),
               ),
-            ),
+        ),
       );
 
+  /// The proxy-only group of the saved profiles chosen for multi-profile Priority, or null when
+  /// the group is off and the active profile runs alone as before.
+  TaskEither<ConnectionFailure, PriorityGroupConnection?> _resolvePriorityGroup() => TaskEither.tryCatch(
+    () async {
+      final priority = await ref.read(priorityGroupRepositoryProvider).resolve();
+      rememberPriorityGroup(ref, priority);
+      return priority;
+    },
+    (err, st) => err is PriorityGroupFailure
+        ? ConnectionFailure.invalidConfig(err.message)
+        : ConnectionFailure.unexpected(err, st),
+  );
+
   /// Modes A/B/C: ask fg core (Win/Linux) or native tunnel-service status (macOS), show consent.
-  Future<void> _prepareAdminBgService(ProfileEntity profile) async {
+  Future<void> _prepareAdminBgService(ProfileEntity profile, PriorityGroupConnection? priority) async {
     final options = _configOptionsSnapshot;
     if (options == null) return;
 
     if (Platform.isMacOS) {
-      await _prepareMacosAdminBgService(profile, options);
+      await _prepareMacosAdminBgService(profile, options, priority);
       return;
     }
     if (!Platform.isWindows && !Platform.isLinux) return;
@@ -176,7 +194,7 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
         if (options.enableTun && pref == UserAdminPreference.unset) {
           final choice = await dialogs.showVpnAdminBgService();
           _vpnChoiceShown = true;
-          if (choice == VpnAdminBgDialogResult.switchToSystemProxy) return _switchToSystemProxy(profile);
+          if (choice == VpnAdminBgDialogResult.switchToSystemProxy) return _switchToSystemProxy(profile, priority);
           if (choice != VpnAdminBgDialogResult.connectWithAdmin) {
             throw const ConnectionFailure.missingPrivilege();
           }
@@ -233,7 +251,11 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
   }
 
   /// macOS unsigned builds: root TunnelService / admin_bgservice. Consent before the password prompt.
-  Future<void> _prepareMacosAdminBgService(ProfileEntity profile, SingboxConfigOption options) async {
+  Future<void> _prepareMacosAdminBgService(
+    ProfileEntity profile,
+    SingboxConfigOption options,
+    PriorityGroupConnection? priority,
+  ) async {
     final core = singbox.core;
     if (core is! CoreInterfaceMacOS) return;
     // the App Store build never asks for root, whatever the native side reports
@@ -250,7 +272,7 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
     while (true) {
       if (pref == UserAdminPreference.unset) {
         final choice = await dialogs.showVpnAdminBgService();
-        if (choice == VpnAdminBgDialogResult.switchToSystemProxy) return _switchToSystemProxy(profile);
+        if (choice == VpnAdminBgDialogResult.switchToSystemProxy) return _switchToSystemProxy(profile, priority);
         if (choice != VpnAdminBgDialogResult.connectWithAdmin) {
           throw const ConnectionFailure.missingPrivilege();
         }
@@ -281,13 +303,13 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
   /// The user chose the system proxy over asking for an administrator: it becomes the service mode,
   /// and this connect goes on in it. The connection is not running yet, so the change starts no
   /// reconnect of its own.
-  Future<void> _switchToSystemProxy(ProfileEntity profile) async {
+  Future<void> _switchToSystemProxy(ProfileEntity profile, PriorityGroupConnection? priority) async {
     loggy.info("switching to system proxy mode instead of asking for administrator");
     await ref.read(ConfigOptions.serviceMode.notifier).update(ServiceMode.systemProxy);
-    (await applyConfigOption(profile).run()).match((failure) => throw failure, (_) {});
+    (await applyConfigOption(profile, priority).run()).match((failure) => throw failure, (_) {});
     final t = ref.read(translationsProvider).requireValue;
     ref.read(inAppNotificationControllerProvider).showInfoToast(t.dialogs.adminBgService.vpnNeedsAdmin.switched);
-    await _prepareAdminBgService(profile);
+    await _prepareAdminBgService(profile, priority);
   }
 
   Future<void> _persistAdminPreference(ProfileEntity profile, UserAdminPreference preference) async {
@@ -319,25 +341,44 @@ class ConnectionRepositoryImpl with ExceptionHandler, InfraLogger implements Con
   @override
   TaskEither<ConnectionFailure, Unit> reconnect(ProfileEntity activeProfile, bool disableMemoryLimit) {
     final before = _configOptionsSnapshot;
-    return applyConfigOption(activeProfile).flatMap((_) {
-      final after = _configOptionsSnapshot;
-      if (singbox.core is CoreInterfaceDesktopTun &&
-          before != null &&
-          after != null &&
-          _serviceMode(before) != _serviceMode(after)) {
-        loggy.info("service mode changed from ${_serviceMode(before)} to ${_serviceMode(after)}, reconnecting");
-        return disconnect().flatMap((_) => connect(activeProfile, disableMemoryLimit));
-      }
-      // hot reload when possible, restart otherwise
-      return singbox
-          .reload(profilePathResolver.file(activeProfile.id).path, activeProfile.name, disableMemoryLimit)
-          .mapLeft(UnexpectedConnectionFailure.new);
-    });
+    return _resolvePriorityGroup().flatMap(
+      (priority) => applyConfigOption(activeProfile, priority).flatMap((_) {
+        final after = _configOptionsSnapshot;
+        if (singbox.core is CoreInterfaceDesktopTun &&
+            before != null &&
+            after != null &&
+            _serviceMode(before) != _serviceMode(after)) {
+          loggy.info("service mode changed from ${_serviceMode(before)} to ${_serviceMode(after)}, reconnecting");
+          return disconnect().flatMap((_) => connect(activeProfile, disableMemoryLimit));
+        }
+        // hot reload when possible, restart otherwise
+        return singbox
+            .reload(
+              priority?.configPath ?? profilePathResolver.file(activeProfile.id).path,
+              priority?.name ?? activeProfile.name,
+              disableMemoryLimit,
+            )
+            .mapLeft(UnexpectedConnectionFailure.new);
+      }),
+    );
   }
 
+  /// The app's options for a multi-profile group: the group's own order, and none of the active
+  /// profile's keep-top/keep-tags (they name its old tags, and the group must keep every member
+  /// tested and switchable). The traffic starts on the balance group, which is the priority group.
+  SingboxConfigOption _groupOptions(SingboxConfigOption options, PriorityGroupConnection priority) => options.copyWith(
+    priorityOrder: priority.tags,
+    defaultProxy: DefaultProxy.balance,
+    keepTop: -1,
+    keepTopCountries: const [],
+    keepTopPinned: const [],
+    keepTags: const [],
+  );
+
   @visibleForTesting
-  TaskEither<ConnectionFailure, Unit> applyConfigOption(ProfileEntity prof) =>
+  TaskEither<ConnectionFailure, Unit> applyConfigOption(ProfileEntity prof, [PriorityGroupConnection? priority]) =>
       TaskEither.fromEither(configOptionRepository.fullOptionsOverrided(prof.profileOverride()))
+          .map((options) => priority == null ? options : _groupOptions(options, priority))
           .mapLeft((l) => ConnectionFailure.invalidConfigOption(null, l))
           .flatMap(
             (overridedOptions) => TaskEither.tryCatch(() async {
