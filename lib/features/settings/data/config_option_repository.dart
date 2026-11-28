@@ -44,6 +44,62 @@ abstract class ConfigOptions {
     mapTo: (value) => value.key,
   );
 
+  /// The exact Core tags the priority strategy tries first. Kept as JSON rather than the generic
+  /// semicolon-joined string list, since a proxy name may itself contain a semicolon.
+  static final priorityOrder = PreferencesNotifier.create<List<String>, String>(
+    "priority-order",
+    const <String>[],
+    mapFrom: _decodePriorityOrder,
+    mapTo: (value) => jsonEncode(value),
+  );
+
+  // Priority strategy timings; defaults are Stage 4.1's, and 0 keeps the Core's own default.
+  static final priorityFailures = PreferencesNotifier.create<int, int>(
+    "priority-failures",
+    2,
+    validator: (value) => value >= 0,
+  );
+  static final priorityRecoveries = PreferencesNotifier.create<int, int>(
+    "priority-recoveries",
+    2,
+    validator: (value) => value >= 0,
+  );
+  static final priorityProbeInterval = PreferencesNotifier.create<int, int>(
+    "priority-probe-interval",
+    15,
+    validator: (value) => value >= 0,
+  );
+  static final priorityStandbyInterval = PreferencesNotifier.create<int, int>(
+    "priority-standby-interval",
+    120,
+    validator: (value) => value >= 0,
+  );
+  static final priorityRecoveryInterval = PreferencesNotifier.create<int, int>(
+    "priority-recovery-interval",
+    30,
+    validator: (value) => value >= 0,
+  );
+  static final priorityMinDwell = PreferencesNotifier.create<int, int>(
+    "priority-min-dwell",
+    60,
+    validator: (value) => value >= 0,
+  );
+  static final priorityStability = PreferencesNotifier.create<int, int>(
+    "priority-stability",
+    120,
+    validator: (value) => value >= 0,
+  );
+  static final priorityAllDownInterval = PreferencesNotifier.create<int, int>(
+    "priority-all-down-interval",
+    60,
+    validator: (value) => value >= 0,
+  );
+  static final priorityLookahead = PreferencesNotifier.create<int, int>(
+    "priority-lookahead",
+    2,
+    validator: (value) => value >= 0,
+  );
+
   static final region = PreferencesNotifier.create<Region, String>(
     "region",
     Region.other,
@@ -475,6 +531,16 @@ abstract class ConfigOptions {
     "region": region,
     "balancer-strategy": balancerStrategy,
     "default-proxy": defaultProxy,
+    "priority-order": priorityOrder,
+    "priority-failures": priorityFailures,
+    "priority-recoveries": priorityRecoveries,
+    "priority-probe-interval": priorityProbeInterval,
+    "priority-standby-interval": priorityStandbyInterval,
+    "priority-recovery-interval": priorityRecoveryInterval,
+    "priority-min-dwell": priorityMinDwell,
+    "priority-stability": priorityStability,
+    "priority-all-down-interval": priorityAllDownInterval,
+    "priority-lookahead": priorityLookahead,
     // "block-ads": blockAds,
     "use-system-tls-engine": useSystemTlsEngine,
     "service-mode": serviceMode,
@@ -612,6 +678,16 @@ abstract class ConfigOptions {
       region: ref.watch(region).name,
       balancerStrategy: ref.watch(balancerStrategy),
       defaultProxy: ref.watch(defaultProxy),
+      priorityOrder: ref.watch(priorityOrder),
+      priorityFailures: ref.watch(priorityFailures),
+      priorityRecoveries: ref.watch(priorityRecoveries),
+      priorityProbeInterval: ref.watch(priorityProbeInterval),
+      priorityStandbyInterval: ref.watch(priorityStandbyInterval),
+      priorityRecoveryInterval: ref.watch(priorityRecoveryInterval),
+      priorityMinDwell: ref.watch(priorityMinDwell),
+      priorityStability: ref.watch(priorityStability),
+      priorityAllDownInterval: ref.watch(priorityAllDownInterval),
+      priorityLookahead: ref.watch(priorityLookahead),
       // blockAds: ref.watch(blockAds),
       useSystemTlsEngine: ref.watch(useSystemTlsEngine),
       executeConfigAsIs: false,
@@ -735,6 +811,22 @@ class ConfigOptionRepository with ExceptionHandler, InfraLogger {
   static Map<String, dynamic> keepOwnDnsBehindExtraSecurity(Map<String, dynamic> own, Map<String, dynamic> merged) {
     if (merged['chain-status'] != ChainStatus.extraSecurity.key) return merged;
     return {...merged, 'remote-dns-address': own['remote-dns-address']};
+  }
+}
+
+/// Reads the priority order saved as JSON; an older or broken value is the empty order, which
+/// means the profile's own order.
+List<String> _decodePriorityOrder(String value) {
+  if (value.isEmpty) return const <String>[];
+  try {
+    final decoded = jsonDecode(value);
+    if (decoded is! List) return const <String>[];
+    return [
+      for (final tag in decoded)
+        if (tag is String) tag,
+    ];
+  } catch (_) {
+    return const <String>[];
   }
 }
 

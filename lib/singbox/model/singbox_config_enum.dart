@@ -72,22 +72,28 @@ enum ServiceMode {
 enum BalancerStrategy {
   roundRobin("round-robin"),
   consistentHash("consistent-hashing"),
-  stickySession("sticky-sessions");
+  stickySession("sticky-sessions"),
+  priority("priority");
 
   const BalancerStrategy(this.key);
 
   final String key;
 
+  /// Whether the settings of the priority strategy apply: its order and timing.
+  bool get showsPriorityOptions => this == priority;
+
   String present(TranslationsEn t) => switch (this) {
     roundRobin => t.pages.settings.routing.balancerStrategy.roundRobin,
     consistentHash => t.pages.settings.routing.balancerStrategy.consistentHash,
     stickySession => t.pages.settings.routing.balancerStrategy.stickySession,
+    priority => t.pages.settings.routing.balancerStrategy.priority,
   };
 
   String describe(TranslationsEn t) => switch (this) {
     roundRobin => t.pages.settings.routing.balancerStrategy.roundRobinDescription,
     consistentHash => t.pages.settings.routing.balancerStrategy.consistentHashDescription,
     stickySession => t.pages.settings.routing.balancerStrategy.stickySessionDescription,
+    priority => t.pages.settings.routing.balancerStrategy.priorityDescription,
   };
 }
 

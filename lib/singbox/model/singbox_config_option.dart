@@ -18,6 +18,22 @@ class SingboxConfigOption with _$SingboxConfigOption {
     required String region,
     required BalancerStrategy balancerStrategy,
     @Default(DefaultProxy.balance) DefaultProxy defaultProxy,
+
+    /// The exact Core tags (including a share-link `§ N` suffix) tried first, in this order. Tags
+    /// that are not in the profile are dropped by the Core, which then follows the profile order.
+    @Default(<String>[]) List<String> priorityOrder,
+
+    // Priority strategy timings (hiddify-core v2/config). Intervals are in seconds; the defaults
+    // are Stage 4.1's.
+    @Default(2) int priorityFailures,
+    @Default(2) int priorityRecoveries,
+    @Default(15) int priorityProbeInterval,
+    @Default(120) int priorityStandbyInterval,
+    @Default(30) int priorityRecoveryInterval,
+    @Default(60) int priorityMinDwell,
+    @Default(120) int priorityStability,
+    @Default(60) int priorityAllDownInterval,
+    @Default(2) int priorityLookahead,
     // required bool blockAds,
     @Default(true) bool useSystemTlsEngine,
     required bool executeConfigAsIs,
