@@ -71,8 +71,7 @@ DISTRIBUTOR_ARGS=--skip-clean --build-target $(TARGET) --build-dart-define sentr
 get:	
 	flutter pub get
 
-# CI generates the code once (job `codegen` of .github/workflows/build.yml) and gives the result
-# to every build, which then runs with SKIP_CODEGEN=1.
+# A caller that already generated the code sets SKIP_CODEGEN=1 and skips the generation here.
 ifeq ($(SKIP_CODEGEN),1)
 gen translate:
 	@echo "$@ skipped: the generated code is already there (SKIP_CODEGEN=1)"

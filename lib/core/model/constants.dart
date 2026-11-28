@@ -4,8 +4,13 @@ import 'package:hiddify/utils/utils.dart';
 
 abstract class Constants {
   static const appName = "Hiddify";
-  static const githubUrl = "https://github.com/hiddify/hiddify-next";
-  static const licenseUrl = "https://github.com/hiddify/hiddify-next?tab=License-1-ov-file#readme";
+
+  /// The upstream project this fork is based on (its source, not the fork's own releases).
+  static const githubUrl = "https://github.com/hiddify/hiddify-app";
+  static const licenseUrl = "https://github.com/hiddify/hiddify-app/blob/main/LICENSE.md";
+
+  /// The upstream releases. The fork has no releases of its own yet, so it does not offer them as
+  /// updates (see `Release.hasOwnReleases`).
   static const githubReleasesApiUrl = "https://api.github.com/repos/hiddify/hiddify-app/releases";
   static const githubLatestReleaseUrl = "https://github.com/hiddify/hiddify-app/releases/latest";
   static const telegramChannelUrl = "https://t.me/hiddify";

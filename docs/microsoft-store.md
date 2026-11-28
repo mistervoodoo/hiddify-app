@@ -1,5 +1,8 @@
 # Microsoft Store release pipeline
 
+> This document describes the **upstream** release pipeline. Hiddify Lite publishes source only
+> and does not use these workflows.
+
 Hiddify ships to the Microsoft Store as an **MSIX** product with the package
 identity `Hiddify.App.Win`. CI signs the MSIX for the submission. The Store then
 re-signs it with Microsoft's certificate after certification. That signature

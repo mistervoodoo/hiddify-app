@@ -1,0 +1,57 @@
+# Source checks for Hiddify Lite: generated code, static analysis, release-config consistency and
+# tests. It publishes nothing, uploads no artifacts and needs no secrets.
+#
+# The inherited upstream pipeline (builds, GitHub releases, Google Play, TestFlight, Microsoft
+# Store, WinGet, VirusTotal) is not part of this fork.
+name: Checks
+
+on:
+  push:
+    branches: [main, lite]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install Flutter
+        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
+        with:
+          flutter-version: 3.38.5
+          channel: stable
+          cache: true
+
+      - name: Get packages
+        run: flutter pub get
+
+      # The generated code is not committed, so every later step needs it.
+      - name: Generate the code
+        run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Generate the translations
+        run: dart run slang
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Check the iOS release configuration
+        run: python3 .github/scripts/validate_ios_release_config.py
+
+      # flutter test loads the system SQLite library; the development package provides the
+      # unversioned libsqlite3.so that the test VM asks for.
+      - name: Install the SQLite library
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+
+      - name: Test
+        run: flutter test

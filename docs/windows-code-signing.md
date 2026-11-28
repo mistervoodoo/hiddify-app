@@ -1,5 +1,8 @@
 # Windows code signing and VirusTotal false positives
 
+> This document describes the **upstream** release pipeline. Hiddify Lite publishes source only
+> and does not use these workflows.
+
 Audience: Hiddify maintainers who run the release pipeline and own the GitHub
 secrets. Nothing in this document changes the app logic; it is about how the
 Windows binaries are built, signed and attested.
