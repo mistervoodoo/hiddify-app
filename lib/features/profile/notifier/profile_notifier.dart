@@ -17,7 +17,9 @@ import 'package:hiddify/features/profile/data/profile_repository.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/model/profile_failure.dart';
 import 'package:hiddify/features/profile/notifier/active_profile_notifier.dart';
+import 'package:hiddify/features/proxy/keep_top/keep_top.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/data/priority_order.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
 import 'package:hiddify/hiddifycore/hiddify_core_service_provider.dart';
 import 'package:hiddify/utils/riverpod_utils.dart';
@@ -41,6 +43,14 @@ void showProfileFailure(Ref ref, TranslationsEn t, Object error, {required Strin
 /// A download attempt that failed while the next one runs, for the add profile sheet to show why
 /// it takes longer; null while no attempt failed.
 typedef ProfileDownloadRetry = ({ProfileDownloadFailure failure, int next, int of});
+
+bool _sameOrder(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
 
 @riverpod
 class AddProfileRetry extends _$AddProfileRetry {
@@ -201,7 +211,19 @@ class UpdateProfileNotifier extends _$UpdateProfileNotifier with AppLogger {
               loggy.info('successfully updated profile');
 
               await ref.read(activeProfileProvider.future).then((active) async {
-                if (active != null && active.id == profile.id) {
+                if (active == null) return;
+                if (active.id == profile.id) {
+                  // a refresh may remove or add proxies: keep the saved order for the ones still
+                  // there and append the new ones, without touching the user's existing choices.
+                  // An empty saved order stays empty: it means the profile's own order.
+                  final order = ref.read(ConfigOptions.priorityOrder);
+                  if (order.isNotEmpty) {
+                    final proxies = await readProfileProxies(ref.read(profilePathResolverProvider).file(active.id));
+                    final reconciled = reconcilePriorityOrder(order, [for (final p in proxies) p.tag]);
+                    if (!_sameOrder(order, reconciled)) {
+                      await ref.read(ConfigOptions.priorityOrder.notifier).update(reconciled);
+                    }
+                  }
                   await ref.read(connectionNotifierProvider.notifier).reconnect(profile);
                 }
               });
