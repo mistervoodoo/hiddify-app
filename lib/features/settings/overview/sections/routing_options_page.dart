@@ -15,9 +15,13 @@ import 'package:hiddify/features/app_based_routing/model/pkg_flag.dart';
 import 'package:hiddify/features/app_based_routing/overview/app_based_routing_notifier.dart';
 import 'package:hiddify/features/app_based_routing/overview/app_list_notifier.dart';
 import 'package:hiddify/features/app_based_routing/overview/auto_selection_notifier.dart';
+import 'package:hiddify/features/priority_profiles/notifier/priority_profiles_notifier.dart';
+import 'package:hiddify/features/priority_profiles/widget/priority_profiles_tile.dart';
+import 'package:hiddify/features/proxy/priority/priority_order_tile.dart';
 import 'package:hiddify/features/route_rules/notifier/rules_notifier.dart';
 import 'package:hiddify/features/route_rules/widget/rule_tile.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
+import 'package:hiddify/features/settings/widget/preference_tile.dart';
 import 'package:hiddify/singbox/model/singbox_config_enum.dart';
 import 'package:hiddify/utils/utils.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -494,18 +498,20 @@ class _PinnedOptions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(translationsProvider).requireValue;
     final routing = t.pages.settings.routing;
+    final strategy = ref.watch(ConfigOptions.balancerStrategy);
     const divider = Divider(height: 1, indent: 16, endIndent: 16);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         _MenuOption(
           title: routing.balancerStrategy.title,
-          selected: ref.watch(ConfigOptions.balancerStrategy),
+          selected: strategy,
           choices: BalancerStrategy.values,
           present: (value) => value.present(t),
           onSelected: ref.read(ConfigOptions.balancerStrategy.notifier).update,
           describe: (value) => value.describe(t),
         ),
+        if (strategy.showsPriorityOptions) ...[divider, const _PriorityOptions()],
         divider,
         _MenuOption(
           title: routing.defaultProxy.title,
@@ -552,6 +558,133 @@ class _PinnedOptions extends ConsumerWidget {
           },
         ),
         const Divider(height: 3, thickness: 3),
+      ],
+    );
+  }
+}
+
+/// The priority strategy's own options: the order the proxies take over in, then its timings.
+/// Shown only while the priority strategy is selected; the values stay saved otherwise.
+class _PriorityOptions extends ConsumerWidget {
+  const _PriorityOptions();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final t = ref.watch(translationsProvider).requireValue;
+    final text = t.pages.settings.routing.priority;
+    final theme = Theme.of(context);
+    bool positive(String input) => (int.tryParse(input) ?? 0) > 0;
+    bool nonNegative(String input) => (int.tryParse(input) ?? -1) >= 0;
+    String seconds(int value) => text.seconds(n: value);
+    const divider = Divider(height: 1, indent: 16, endIndent: 16);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 4),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(text.title, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.primary)),
+          ),
+        ),
+        const PriorityProfilesTile(),
+        if (ref.watch(priorityProfilesProvider).isEmpty) ...[divider, const PriorityOrderTile()],
+        divider,
+        ValuePreferenceWidget(
+          value: ref.watch(ConfigOptions.priorityFailures),
+          preferences: ref.watch(ConfigOptions.priorityFailures.notifier),
+          title: text.failures,
+          icon: Icons.report_gmailerrorred_rounded,
+          inputToValue: int.tryParse,
+          digitsOnly: true,
+          validateInput: positive,
+        ),
+        divider,
+        ValuePreferenceWidget(
+          value: ref.watch(ConfigOptions.priorityRecoveries),
+          preferences: ref.watch(ConfigOptions.priorityRecoveries.notifier),
+          title: text.recoveries,
+          icon: Icons.healing_rounded,
+          inputToValue: int.tryParse,
+          digitsOnly: true,
+          validateInput: positive,
+        ),
+        divider,
+        ValuePreferenceWidget(
+          value: ref.watch(ConfigOptions.priorityProbeInterval),
+          preferences: ref.watch(ConfigOptions.priorityProbeInterval.notifier),
+          title: text.probeInterval,
+          icon: Icons.speed_rounded,
+          inputToValue: int.tryParse,
+          digitsOnly: true,
+          validateInput: positive,
+          presentValue: seconds,
+        ),
+        divider,
+        ValuePreferenceWidget(
+          value: ref.watch(ConfigOptions.priorityStandbyInterval),
+          preferences: ref.watch(ConfigOptions.priorityStandbyInterval.notifier),
+          title: text.standbyInterval,
+          icon: Icons.pause_circle_outline_rounded,
+          inputToValue: int.tryParse,
+          digitsOnly: true,
+          validateInput: positive,
+          presentValue: seconds,
+        ),
+        divider,
+        ValuePreferenceWidget(
+          value: ref.watch(ConfigOptions.priorityRecoveryInterval),
+          preferences: ref.watch(ConfigOptions.priorityRecoveryInterval.notifier),
+          title: text.recoveryInterval,
+          icon: Icons.restore_rounded,
+          inputToValue: int.tryParse,
+          digitsOnly: true,
+          validateInput: positive,
+          presentValue: seconds,
+        ),
+        divider,
+        ValuePreferenceWidget(
+          value: ref.watch(ConfigOptions.priorityMinDwell),
+          preferences: ref.watch(ConfigOptions.priorityMinDwell.notifier),
+          title: text.minDwell,
+          icon: Icons.timer_outlined,
+          inputToValue: int.tryParse,
+          digitsOnly: true,
+          validateInput: positive,
+          presentValue: seconds,
+        ),
+        divider,
+        ValuePreferenceWidget(
+          value: ref.watch(ConfigOptions.priorityStability),
+          preferences: ref.watch(ConfigOptions.priorityStability.notifier),
+          title: text.stability,
+          icon: Icons.shield_outlined,
+          inputToValue: int.tryParse,
+          digitsOnly: true,
+          validateInput: positive,
+          presentValue: seconds,
+        ),
+        divider,
+        ValuePreferenceWidget(
+          value: ref.watch(ConfigOptions.priorityAllDownInterval),
+          preferences: ref.watch(ConfigOptions.priorityAllDownInterval.notifier),
+          title: text.allDownInterval,
+          icon: Icons.signal_wifi_connected_no_internet_4_rounded,
+          inputToValue: int.tryParse,
+          digitsOnly: true,
+          validateInput: positive,
+          presentValue: seconds,
+        ),
+        divider,
+        ValuePreferenceWidget(
+          value: ref.watch(ConfigOptions.priorityLookahead),
+          preferences: ref.watch(ConfigOptions.priorityLookahead.notifier),
+          title: text.lookahead,
+          icon: Icons.visibility_outlined,
+          inputToValue: int.tryParse,
+          digitsOnly: true,
+          validateInput: nonNegative,
+        ),
       ],
     );
   }

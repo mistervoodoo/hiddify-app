@@ -28,6 +28,7 @@ import 'package:hiddify/features/app_update/model/remote_version_entity.dart';
 import 'package:hiddify/features/common/qr_code_dialog.dart';
 import 'package:hiddify/features/common/qr_code_scanner_screen.dart';
 import 'package:hiddify/features/crash_report/widget/crash_report_dialog.dart';
+import 'package:hiddify/features/priority_profiles/widget/priority_profiles_dialog.dart';
 import 'package:hiddify/features/profile/model/profile_entity.dart';
 import 'package:hiddify/features/profile/model/profile_failure.dart';
 import 'package:hiddify/features/profile/overview/profiles_notifier.dart';
@@ -36,6 +37,8 @@ import 'package:hiddify/features/profile/widget/download_failure_dialog.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_tags_dialog.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_top.dart';
 import 'package:hiddify/features/proxy/keep_top/keep_top_widgets.dart';
+import 'package:hiddify/features/proxy/priority/priority_group_order_dialog.dart';
+import 'package:hiddify/features/proxy/priority/priority_order_dialog.dart';
 import 'package:hiddify/features/proxy/widget/upload_test_dialog.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/hiddifycore/generated/v2/hcore/hcore.pb.dart';
@@ -219,6 +222,21 @@ class DialogNotifier extends _$DialogNotifier {
   /// Which of [profile]'s [proxies] run, by their tags; null when dismissed.
   Future<List<String>?> showKeepTags({required ProfileEntity profile, required List<ProfileProxy> proxies}) async {
     return await _show<List<String>?>(KeepTagsDialog(profile: profile, proxies: proxies));
+  }
+
+  /// The order the user arranged for [profile]'s [proxies], or null when dismissed.
+  Future<List<String>?> showPriorityOrder({required ProfileEntity profile, required List<ProfileProxy> proxies}) async {
+    return await _show<List<String>?>(PriorityOrderDialog(profile: profile, proxies: proxies));
+  }
+
+  /// The effective order of the multi-profile Priority group; read-only.
+  Future<void> showPriorityGroupOrder() async {
+    await _show<void>(const PriorityGroupOrderDialog());
+  }
+
+  /// The saved profiles of the multi-profile Priority group, in failover order.
+  Future<void> showPriorityProfiles({required List<String> initialIds}) async {
+    await _show<void>(PriorityProfilesDialog(initialIds: initialIds));
   }
 
   /// How a speed test of the proxy list runs, saved; true once saved. With [start], its button
