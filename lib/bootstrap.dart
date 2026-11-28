@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -22,6 +23,10 @@ import 'package:hiddify/core/preferences/preferences_provider.dart';
 import 'package:hiddify/core/widget/native_splash.dart';
 import 'package:hiddify/features/app/widget/app.dart';
 import 'package:hiddify/features/auto_start/notifier/auto_start_notifier.dart';
+import 'package:hiddify/features/backup/data/backup_service.dart';
+import 'package:hiddify/features/backup/data/backup_startup_gate.dart';
+import 'package:hiddify/features/backup/data/backup_store.dart';
+import 'package:hiddify/features/backup/widget/backup_recovery_screen.dart';
 import 'package:hiddify/features/chain/model/chain_enum.dart';
 import 'package:hiddify/features/chain/notifier/chain_profile_notifier.dart';
 import 'package:hiddify/features/connection/notifier/connection_notifier.dart';
@@ -59,6 +64,19 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
 
   final appInfo = await _init("app info", () => container.read(appInfoProvider.future));
   await _init("preferences", () => container.read(sharedPreferencesProvider.future));
+  // A restore interrupted by a crash left a journal. Finish it or put the
+  // previous state back before anything reads the database or the settings.
+  // A failure keeps the app on a recovery screen: opening the database here
+  // could show rows from one generation and settings from another.
+  final startupGate = BackupStartupGate(
+    recover: () => _recoverInterruptedRestore(container, appInfo.presentVersion),
+    openDatabase: () => _openDatabase(container),
+    onError: (error, stackTrace) => Logger.bootstrap.error("backup recovery failed", error, stackTrace),
+  );
+  await startupGate.runRecovery();
+  if (!startupGate.databaseAllowed) {
+    await _runBackupRecoveryGate(container, startupGate);
+  }
   // The ring starts at a safe default and only now learns the size the user
   // picked, since nothing could be read from disk before this point.
   logRing.capacity = container.read(Preferences.logBufferSize);
@@ -113,7 +131,7 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
 
   await _init("translations", () => container.read(translationsProvider.future));
 
-  await _init("database", () => _openDatabase(container));
+  await _init("database", startupGate.openDatabase);
 
   await _init("profile repository", () => container.read(profileRepositoryProvider.future));
 
@@ -169,6 +187,72 @@ Future<void> lazyBootstrap(WidgetsBinding widgetsBinding, Environment env) async
   // if that screen never comes
   unawaited(Future<void>.delayed(const Duration(seconds: 5), NativeSplash.remove));
   // SentryFlutter.s(DateTime.now().toUtc());
+}
+
+/// Restores the state a crashed restore left half-written. The journal holds
+/// the old rows, settings, PIN, and rules encrypted; the old config directory
+/// was renamed, not deleted, so it can be put back. Runs before the app opens
+/// its database, using its own short-lived connection.
+Future<BackupRecoveryResult> _recoverInterruptedRestore(ProviderContainer container, String appVersion) async {
+  final directories = container.read(appDirectoriesProvider).requireValue;
+  final journal = File('${directories.workingDir.path}${Platform.pathSeparator}backup_restore.journal');
+  if (!await journal.exists()) {
+    // Nothing was replaced, so leftovers are only copies. Failing to remove
+    // them must not block a start with no journal to recover.
+    try {
+      await BackupService.cleanupOrphanedFiles(directories.workingDir);
+    } catch (e, stackTrace) {
+      Logger.bootstrap.warning("removing restore leftovers failed", e, stackTrace);
+    }
+    return BackupRecoveryResult.none;
+  }
+
+  final db = Db();
+  try {
+    final service = BackupService(
+      store: DriftBackupStore(db),
+      preferences: container.read(sharedPreferencesProvider).requireValue,
+      workingDir: directories.workingDir,
+      baseDir: directories.baseDir,
+      appVersion: () => appVersion,
+    );
+    final result = await service.recoverInterruptedRestore();
+    switch (result) {
+      case BackupRecoveryResult.none:
+        break;
+      case BackupRecoveryResult.rolledBack:
+        Logger.bootstrap.warning("an interrupted restore was rolled back");
+      case BackupRecoveryResult.finished:
+        Logger.bootstrap.info("an interrupted restore was finished");
+      case BackupRecoveryResult.failed:
+        Logger.bootstrap.error("an interrupted restore could not be recovered; startup is blocked");
+    }
+    return result;
+  } finally {
+    try {
+      await db.close();
+    } catch (e, stackTrace) {
+      Logger.bootstrap.warning("closing the recovery database failed", e, stackTrace);
+    }
+  }
+}
+
+/// Shows the recovery screen and waits for a retry that succeeds. Bootstrap
+/// does not go on to the database while the gate is closed: the journal, the
+/// key, and the staged files stay where they are for the next attempt.
+Future<void> _runBackupRecoveryGate(ProviderContainer container, BackupStartupGate gate) async {
+  final recovered = Completer<void>();
+  NativeSplash.remove();
+  runApp(
+    BackupRecoveryScreenApp(
+      container: container,
+      gate: gate,
+      onRecovered: () {
+        if (!recovered.isCompleted) recovered.complete();
+      },
+    ),
+  );
+  await recovered.future;
 }
 
 /// Opens the database now, so a database the app cannot read is caught here and

@@ -41,6 +41,9 @@ dependencies:
   # shared_preferences_android: ^2.4.8
   dio: ^5.4.1
   crypto: ^3.0.6
+  # Backup archives: AES-256-GCM. Already a transitive dependency; declared
+  # here because the backup code uses it directly.
+  pointycastle: ^3.9.1
   ffi: ^2.1.2
   path_provider: ^2.1.1
   mobile_scanner: ^7.2.0
