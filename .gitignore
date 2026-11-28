@@ -79,3 +79,15 @@ windows/sign.cer
 /key.pem
 /sign.pfx
 .ci-secrets-export/
+
+# Local agent/session transcripts
+/session-*.md
+
+# Local signing credentials
+*.jks
+*.keystore
+*.p8
+*.mobileprovision
+
+# Encrypted user backups
+*.hlb
