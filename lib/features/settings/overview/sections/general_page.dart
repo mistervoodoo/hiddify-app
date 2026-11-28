@@ -2,12 +2,17 @@ import 'dart:io';
 
 import 'package:dartx/dartx.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:hiddify/core/haptic/haptic_service.dart';
 import 'package:hiddify/core/localization/translations.dart';
+import 'package:hiddify/core/notification/in_app_notification_controller.dart';
 import 'package:hiddify/core/preferences/general_preferences.dart';
 import 'package:hiddify/core/router/dialog/dialog_notifier.dart';
 import 'package:hiddify/features/auto_start/notifier/auto_start_notifier.dart';
+import 'package:hiddify/features/backup/widget/backup_dialogs.dart';
 import 'package:hiddify/features/common/general_pref_tiles.dart';
+import 'package:hiddify/features/lite/notifier/lite_access_notifier.dart';
+import 'package:hiddify/features/lite/widget/lite_pin_dialog.dart';
 import 'package:hiddify/features/settings/data/config_option_repository.dart';
 import 'package:hiddify/features/settings/widget/preference_tile.dart';
 import 'package:hiddify/hiddifycore/core_interface/core_interface_mobile.dart';
@@ -159,6 +164,40 @@ class GeneralPage extends HookConsumerWidget {
               value: ref.watch(ConfigOptions.useSystemTlsEngine),
               onChanged: ref.read(ConfigOptions.useSystemTlsEngine.notifier).update,
             ),
+          const Divider(),
+          // Full encrypted snapshot (.hlb), separate from the JSON options
+          // import/export in the app bar. Both need the full interface, which
+          // is why these live here and not on the locked Lite screen.
+          ListTile(
+            leading: const Icon(Icons.backup_rounded),
+            title: Text(t.lite.backup.backupTitle),
+            subtitle: Text(t.lite.backup.backupHint),
+            onTap: () => startBackup(context, ref),
+          ),
+          ListTile(
+            leading: const Icon(Icons.restore_rounded),
+            title: Text(t.lite.backup.restoreTitle),
+            subtitle: Text(t.lite.backup.restoreHint),
+            onTap: () => startRestore(context, ref),
+          ),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.pin_rounded),
+            title: Text(t.lite.changePin),
+            onTap: () async {
+              final changed = await showLitePinDialog(context, mode: LitePinMode.change);
+              if (!changed || !context.mounted) return;
+              ref.read(inAppNotificationControllerProvider).showSuccessToast(t.lite.pin.changed);
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.lock_rounded),
+            title: Text(t.lite.lockNow),
+            onTap: () {
+              ref.read(liteAccessProvider.notifier).lock();
+              context.go('/lite');
+            },
+          ),
         ],
       ),
     );
